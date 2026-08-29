@@ -2,6 +2,8 @@
 
 A Laravel package for syncing translations between your application and a [Translation Manager](https://github.com/metasyncsite/translation-manager) instance.
 
+Translations themselves are edited in the Translation Manager UI — **[translation.metasync.site](https://translation.metasync.site/)**. Translators work there, this package moves the result in and out of your `lang/` directory. No hosting required to try it.
+
 ## Requirements
 
 - PHP 8.2+
@@ -87,11 +89,31 @@ php artisan translations:pull --format=json
 php artisan translations:pull --dry-run
 ```
 
+`translations:pull` exits non-zero if any locale could not be fetched or written, so a
+deploy step that runs it will stop instead of shipping a half-updated `lang/` directory.
+Locales that did succeed are still written.
+
+Files are written through a temporary file and renamed into place. A pull that is
+interrupted therefore leaves the previous file intact rather than a half-written one —
+a truncated lang file is PHP source, and the application would fatal on it.
+
 ## How it works
 
 **Push** reads all PHP translation files (`lang/{locale}/*.php`) and JSON files (`lang/{locale}.json`), flattens nested keys to dot-notation, then posts them to the Translation Manager API.
 
 **Pull** fetches all translations from Translation Manager and writes them back as PHP arrays (default) or JSON files into your `lang/` directory.
+
+Generated PHP files are source code, so keys and values are escaped for a single-quoted
+PHP literal: only `\` and `'` are escaped. Text containing double quotes — HTML markup,
+for instance — is written verbatim.
+
+## Testing
+
+```bash
+composer install
+composer test
+```
+
 
 ## License
 

@@ -4,6 +4,8 @@ namespace TranslationsClient\Commands;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Http;
+use RuntimeException;
+use TranslationsClient\PhpArrayExporter;
 
 class PullTranslationsCommand extends Command
 {
@@ -44,14 +46,16 @@ class PullTranslationsCommand extends Command
             $locales = array_filter($locales, fn ($c) => $c === $onlyLocale);
 
             if (empty($locales)) {
-                $this->warn("Locale \"{$onlyLocale}\" not found in Translation Manager.");
+                $this->error("Locale \"{$onlyLocale}\" not found in Translation Manager.");
 
-                return self::SUCCESS;
+                return self::FAILURE;
             }
         }
 
         $prefix = $dryRun ? '[DRY RUN] ' : '';
         $this->info("{$prefix}Pulling ".count($locales).' locale(s): '.implode(', ', $locales));
+
+        $failed = [];
 
         foreach ($locales as $locale) {
             $response = Http::withToken($token)
@@ -60,12 +64,24 @@ class PullTranslationsCommand extends Command
 
             if ($response->failed()) {
                 $this->error("  {$locale}: failed — ".$response->body());
+                $failed[] = $locale;
 
                 continue;
             }
 
-            $groups = $response->json('data') ?? [];
-            $keyCount = array_sum(array_map('count', $groups));
+            $groups = $response->json('data');
+
+            if (! is_array($groups)) {
+                $this->error("  {$locale}: unexpected response, expected a data object.");
+                $failed[] = $locale;
+
+                continue;
+            }
+
+            $keyCount = array_sum(array_map(
+                fn ($group) => is_array($group) ? count($group) : 1,
+                $groups
+            ));
 
             if ($dryRun) {
                 $this->line("  <comment>{$locale}</comment>: {$keyCount} keys across ".count($groups).' group(s).');
@@ -73,8 +89,23 @@ class PullTranslationsCommand extends Command
                 continue;
             }
 
-            $written = $this->writeLocale($langPath, $locale, $groups, $format);
+            try {
+                $written = $this->writeLocale($langPath, $locale, $groups, $format);
+            } catch (RuntimeException $exception) {
+                $this->error("  {$locale}: {$exception->getMessage()}");
+                $failed[] = $locale;
+
+                continue;
+            }
+
             $this->line("  <info>{$locale}</info>: {$keyCount} keys → {$written} file(s) written.");
+        }
+
+        if ($failed !== []) {
+            $this->newLine();
+            $this->error('Failed locale(s): '.implode(', ', $failed).'. Nothing was written for them.');
+
+            return self::FAILURE;
         }
 
         if (! $dryRun) {
@@ -88,22 +119,26 @@ class PullTranslationsCommand extends Command
     private function writeLocale(string $langPath, string $locale, array $groups, string $format): int
     {
         $written = 0;
+        $exporter = new PhpArrayExporter;
 
         foreach ($groups as $groupName => $flatKeys) {
-            $nested = $this->unflatten($flatKeys);
+            $nested = $this->unflatten((array) $flatKeys);
 
             if ($groupName === '_json') {
-                $filePath = "{$langPath}/{$locale}.json";
-                $this->ensureDir(dirname($filePath));
-                file_put_contents($filePath, json_encode($nested, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)."\n");
+                $this->putFile(
+                    "{$langPath}/{$locale}.json",
+                    json_encode($nested, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)."\n"
+                );
             } elseif ($format === 'json') {
-                $filePath = "{$langPath}/{$locale}/{$groupName}.json";
-                $this->ensureDir(dirname($filePath));
-                file_put_contents($filePath, json_encode($nested, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)."\n");
+                $this->putFile(
+                    "{$langPath}/{$locale}/{$groupName}.json",
+                    json_encode($nested, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)."\n"
+                );
             } else {
-                $filePath = "{$langPath}/{$locale}/{$groupName}.php";
-                $this->ensureDir(dirname($filePath));
-                file_put_contents($filePath, "<?php\n\nreturn ".$this->exportPhp($nested).";\n");
+                $this->putFile(
+                    "{$langPath}/{$locale}/{$groupName}.php",
+                    "<?php\n\nreturn ".$exporter->export($nested).";\n"
+                );
             }
 
             $written++;
@@ -138,32 +173,36 @@ class PullTranslationsCommand extends Command
     }
 
     /**
-     * Export a PHP array as a var_export-style string with short array syntax.
+     * Write through a temporary file and rename it into place.
+     *
+     * A lang file is PHP source that every request loads. A direct write that is cut
+     * short — killed process, full disk — leaves a half-written file behind, and the
+     * application then fatals on a parse error until someone notices. rename() on the
+     * same filesystem is atomic, so a reader sees either the old file or the new one.
      */
-    private function exportPhp(array $data, int $depth = 0): string
+    private function putFile(string $path, string $contents): void
     {
-        $indent = str_repeat('    ', $depth);
-        $innerIndent = str_repeat('    ', $depth + 1);
-        $lines = ['['];
+        $this->ensureDir(dirname($path));
 
-        foreach ($data as $key => $value) {
-            $exportedKey = is_int($key) ? $key : "'{$key}'";
-            $exportedValue = is_array($value)
-                ? $this->exportPhp($value, $depth + 1)
-                : "'".addslashes((string) $value)."'";
+        $temporary = $path.'.'.getmypid().'.tmp';
 
-            $lines[] = "{$innerIndent}{$exportedKey} => {$exportedValue},";
+        if (file_put_contents($temporary, $contents) === false) {
+            @unlink($temporary);
+
+            throw new RuntimeException("could not write {$temporary}");
         }
 
-        $lines[] = "{$indent}]";
+        if (! rename($temporary, $path)) {
+            @unlink($temporary);
 
-        return implode("\n", $lines);
+            throw new RuntimeException("could not move {$temporary} into {$path}");
+        }
     }
 
     private function ensureDir(string $dir): void
     {
-        if (! is_dir($dir)) {
-            mkdir($dir, 0755, true);
+        if (! is_dir($dir) && ! mkdir($dir, 0755, true) && ! is_dir($dir)) {
+            throw new RuntimeException("could not create directory {$dir}");
         }
     }
 }

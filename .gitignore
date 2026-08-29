@@ -9,3 +9,5 @@
 /.phpunit.cache
 /.vscode
 /.zed
+/vendor
+composer.lock

@@ -1,0 +1,43 @@
+# Changelog
+
+All notable changes to this package are documented here.
+
+## 1.1.0
+
+Translations are edited in the Translation Manager UI — **[translation.metasync.site](https://translation.metasync.site/)**.
+
+### Fixed
+
+- **Values containing double quotes were corrupted on pull.** The generated PHP used
+  `addslashes()`, which also escapes `"`. That character is not special inside a
+  single-quoted PHP literal, so the added backslash was never consumed by the parser and
+  survived into the translation: `class="btn"` reached the page as `class=\"btn\"`.
+  Only `\` and `'` are escaped now.
+- **A key containing a quote produced an unparsable lang file.** Keys were interpolated
+  without escaping, so `it's` emitted `'it's' => ...` — a syntax error in a file every
+  request loads, taking the whole application down until the next deploy.
+- **A partial pull reported success.** A locale whose request failed, or that came back
+  as something other than a data object, was skipped while the command still exited `0`.
+  A deploy step could therefore ship a half-updated `lang/` directory without a warning.
+  The command now exits non-zero and names the locales it could not pull. The same
+  applies to `--locale=xx` naming a locale the Translation Manager does not know.
+
+### Changed
+
+- Lang files are written to a temporary file and renamed into place. An interrupted pull
+  now leaves the previous file intact instead of a half-written one.
+- Non-string scalars keep their type instead of being cast to a string, so a boolean no
+  longer lands in the lang file as `'1'` or `''`.
+- PHP array rendering moved into `TranslationsClient\PhpArrayExporter`, covered by tests.
+
+### Added
+
+- Test suite (`composer test`).
+
+## 1.0.1
+
+- Removed the hardcoded version from `composer.json`.
+
+## 1.0.0
+
+- Initial release: `translations:push` and `translations:pull`.

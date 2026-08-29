@@ -1,8 +1,6 @@
 # Laravel Translations Client
 
-A Laravel package for syncing translations between your application and a [Translation Manager](https://github.com/metasyncsite/translation-manager) instance.
-
-Translations themselves are edited in the Translation Manager UI — **[translation.metasync.site](https://translation.metasync.site/)**. Translators work there, this package moves the result in and out of your `lang/` directory. No hosting required to try it.
+A Laravel package for syncing translations between your application and the Translation Manager — **[translation.metasync.site](https://translation.metasync.site/)**. Translators work in the UI there, this package moves the result in and out of your `lang/` directory. No hosting required to try it.
 
 ## Requirements
 
@@ -96,6 +94,10 @@ Locales that did succeed are still written.
 Files are written through a temporary file and renamed into place. A pull that is
 interrupted therefore leaves the previous file intact rather than a half-written one —
 a truncated lang file is PHP source, and the application would fatal on it.
+
+Locale codes and group names arrive in the API response and become path segments, so
+they are validated before use: anything containing a path separator, or equal to `.` or
+`..`, is refused rather than written outside your lang directory.
 
 ## How it works
 

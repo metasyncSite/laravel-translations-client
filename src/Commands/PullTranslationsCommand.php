@@ -6,6 +6,7 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 use TranslationsClient\PhpArrayExporter;
+use TranslationsClient\SafePathSegment;
 
 class PullTranslationsCommand extends Command
 {
@@ -120,24 +121,25 @@ class PullTranslationsCommand extends Command
     {
         $written = 0;
         $exporter = new PhpArrayExporter;
+        $safeLocale = SafePathSegment::guard($locale, 'locale');
 
         foreach ($groups as $groupName => $flatKeys) {
             $nested = $this->unflatten((array) $flatKeys);
 
             if ($groupName === '_json') {
                 $this->putFile(
-                    "{$langPath}/{$locale}.json",
-                    json_encode($nested, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)."\n"
-                );
-            } elseif ($format === 'json') {
-                $this->putFile(
-                    "{$langPath}/{$locale}/{$groupName}.json",
+                    "{$langPath}/{$safeLocale}.json",
                     json_encode($nested, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)."\n"
                 );
             } else {
+                $safeGroup = SafePathSegment::guard((string) $groupName, 'group name');
+                $extension = $format === 'json' ? 'json' : 'php';
+
                 $this->putFile(
-                    "{$langPath}/{$locale}/{$groupName}.php",
-                    "<?php\n\nreturn ".$exporter->export($nested).";\n"
+                    "{$langPath}/{$safeLocale}/{$safeGroup}.{$extension}",
+                    $extension === 'json'
+                        ? json_encode($nested, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)."\n"
+                        : "<?php\n\nreturn ".$exporter->export($nested).";\n"
                 );
             }
 

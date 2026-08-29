@@ -2,6 +2,16 @@
 
 All notable changes to this package are documented here.
 
+## 1.1.1
+
+### Fixed
+
+- **Locale codes and group names from the API were used as path segments unchecked.**
+  A group named `../../config/app` would have written outside the lang directory. They
+  are validated now — see `TranslationsClient\SafePathSegment`.
+- Replaced a dead link to a repository that does not exist with the Translation Manager
+  UI: **[translation.metasync.site](https://translation.metasync.site/)**.
+
 ## 1.1.0
 
 Translations are edited in the Translation Manager UI — **[translation.metasync.site](https://translation.metasync.site/)**.

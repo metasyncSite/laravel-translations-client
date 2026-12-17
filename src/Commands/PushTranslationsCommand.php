@@ -4,10 +4,13 @@ namespace TranslationsClient\Commands;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use TranslationsClient\LangReader;
 
 class PushTranslationsCommand extends Command
 {
+    private const NEW_KEYS_SHOWN = 50;
+
     protected $signature = 'translations:push
                             {--locale= : Only push a specific locale (e.g. en)}
                             {--overwrite : Overwrite existing translations (default from config)}
@@ -52,6 +55,12 @@ class PushTranslationsCommand extends Command
         $totalNew = 0;
         $totalUpdated = 0;
         $totalKeys = 0;
+        $newKeys = [];
+        $newKeysTotal = 0;
+        $historyUrl = null;
+
+        // One id for the whole run, so the Translation Manager shows every locale as a single push.
+        $batch = (string) Str::uuid();
 
         foreach ($locales as $locale) {
             $groups = $reader->readPhpGroups($locale, $excludeFiles);
@@ -81,6 +90,7 @@ class PushTranslationsCommand extends Command
                     'locale' => $locale,
                     'groups' => $groups,
                     'overwrite' => $overwrite,
+                    'batch' => $batch,
                 ]);
 
             if ($response->failed()) {
@@ -98,14 +108,55 @@ class PushTranslationsCommand extends Command
             $totalUpdated += $updated;
             $totalKeys += $total;
 
+            foreach ($data['new_keys'] ?? [] as $newKey) {
+                $newKeys[$newKey] = true;
+            }
+
+            $newKeysTotal = max($newKeysTotal, (int) ($data['new_keys_total'] ?? 0), count($newKeys));
+            $historyUrl = $data['history_url'] ?? $historyUrl;
+
             $this->line("  <info>{$locale}</info>: {$total} keys — {$new} new, {$updated} updated.");
         }
 
         if (! $dryRun) {
             $this->newLine();
             $this->info("Done. Total: {$totalKeys} keys — {$totalNew} new, {$totalUpdated} updated.");
+
+            $this->reportNewKeys(array_keys($newKeys), $newKeysTotal);
+
+            if ($historyUrl) {
+                $this->newLine();
+                $this->line("See everything this push changed: <comment>{$historyUrl}</comment>");
+            }
         }
 
         return self::SUCCESS;
+    }
+
+    /**
+     * List the keys the server did not know before this push.
+     *
+     * @param  list<string>  $newKeys
+     */
+    private function reportNewKeys(array $newKeys, int $total): void
+    {
+        if ($newKeys === []) {
+            return;
+        }
+
+        $shown = array_slice($newKeys, 0, self::NEW_KEYS_SHOWN);
+
+        $this->newLine();
+        $this->line('<info>New keys:</info>');
+
+        foreach ($shown as $newKey) {
+            $this->line("  + {$newKey}");
+        }
+
+        $hidden = max($total, count($newKeys)) - count($shown);
+
+        if ($hidden > 0) {
+            $this->line("  … and {$hidden} more");
+        }
     }
 }

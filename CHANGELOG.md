@@ -2,6 +2,19 @@
 
 All notable changes to this package are documented here.
 
+## 1.2.0
+
+### Added
+
+- **`translations:push` reports what is new.** After a push the command lists the keys that did
+  not exist in Translation Manager before (up to 50, then a count of the rest) and prints a link
+  to the **Import History** page for that push.
+- **All locales of one run are sent as a single push.** The command sends one `batch` id with
+  every locale, so Translation Manager shows the run as one entry instead of one per locale.
+
+Both need a Translation Manager that supports import history; older servers ignore the extra
+field and the command prints the same summary as before.
+
 ## 1.1.1
 
 ### Fixed

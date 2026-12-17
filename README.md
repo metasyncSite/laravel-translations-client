@@ -69,6 +69,19 @@ php artisan translations:push --overwrite
 php artisan translations:push --dry-run
 ```
 
+After a push the command lists the keys that are new to Translation Manager and prints a link to the
+**Import History** page, where the whole push (all locales together) is shown with every key it added or changed:
+
+```
+Done. Total: 412 keys — 2 new, 1 updated.
+
+New keys:
+  + auth.two_factor
+  + billing.invoice_title
+
+See everything this push changed: https://translation.metasync.site/translations/<project>/imports/<push-id>
+```
+
 ### Pull translations
 
 Downloads translations from Translation Manager and writes them into your `lang/` directory.

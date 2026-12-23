@@ -2,6 +2,10 @@
 
 A Laravel package for syncing translations between your application and the Translation Manager — **[translation.metasync.site](https://translation.metasync.site/)**. Translators work in the UI there, this package moves the result in and out of your `lang/` directory. No hosting required to try it.
 
+<p align="center">
+  <img src="docs/flow.svg" alt="translations:push sends your lang/ keys to the Translation Manager, translators and AI fill in the other languages, translations:pull writes the finished files back into lang/" width="900">
+</p>
+
 ## Requirements
 
 - PHP 8.2+

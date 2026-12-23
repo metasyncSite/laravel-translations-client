@@ -46,8 +46,15 @@ return [
 
     // Whether to overwrite existing translations on push.
     'overwrite'    => true,
+
+    // Seconds to wait per locale, connect timeout, and attempts per locale on connection errors.
+    'timeout'         => env('TRANSLATIONS_TIMEOUT', 300),
+    'connect_timeout' => env('TRANSLATIONS_CONNECT_TIMEOUT', 10),
+    'retries'         => env('TRANSLATIONS_RETRIES', 2),
 ];
 ```
+
+A locale that fails (HTTP error, timeout or connection error) is reported and skipped; the other locales are still sent, and the command exits with a non-zero code listing the failed locales.
 
 ## Usage
 

@@ -3,12 +3,15 @@
 namespace TranslationsClient\Commands;
 
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Http;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Str;
+use TranslationsClient\Commands\Concerns\CallsTranslationManager;
 use TranslationsClient\LangReader;
 
 class PushTranslationsCommand extends Command
 {
+    use CallsTranslationManager;
+
     private const NEW_KEYS_SHOWN = 50;
 
     protected $signature = 'translations:push
@@ -58,6 +61,7 @@ class PushTranslationsCommand extends Command
         $newKeys = [];
         $newKeysTotal = 0;
         $historyUrl = null;
+        $failed = [];
 
         // One id for the whole run, so the Translation Manager shows every locale as a single push.
         $batch = (string) Str::uuid();
@@ -84,17 +88,24 @@ class PushTranslationsCommand extends Command
                 continue;
             }
 
-            $response = Http::withToken($token)
-                ->acceptJson()
-                ->post(rtrim($url, '/').'/api/v1/import', [
-                    'locale' => $locale,
-                    'groups' => $groups,
-                    'overwrite' => $overwrite,
-                    'batch' => $batch,
-                ]);
+            try {
+                $response = $this->translationManager($token)
+                    ->post(rtrim($url, '/').'/api/v1/import', [
+                        'locale' => $locale,
+                        'groups' => $groups,
+                        'overwrite' => $overwrite,
+                        'batch' => $batch,
+                    ]);
+            } catch (ConnectionException $exception) {
+                $this->error("  {$locale}: failed — {$exception->getMessage()}");
+                $failed[] = $locale;
+
+                continue;
+            }
 
             if ($response->failed()) {
                 $this->error("  {$locale}: failed — HTTP {$response->status()}: ".$response->body());
+                $failed[] = $locale;
 
                 continue;
             }
@@ -128,6 +139,13 @@ class PushTranslationsCommand extends Command
                 $this->newLine();
                 $this->line("See everything this push changed: <comment>{$historyUrl}</comment>");
             }
+        }
+
+        if ($failed !== []) {
+            $this->newLine();
+            $this->error('Failed locale(s): '.implode(', ', $failed).'. Run the push again with --locale to retry them.');
+
+            return self::FAILURE;
         }
 
         return self::SUCCESS;

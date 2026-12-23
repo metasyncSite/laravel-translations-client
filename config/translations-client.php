@@ -29,4 +29,18 @@ return [
      | Whether to overwrite existing translations in the Translation Manager.
      */
     'overwrite' => true,
+
+    /*
+     | Seconds to wait for one locale to be imported or exported.
+     | Large projects (thousands of keys) can take a while on the server.
+     */
+    'timeout' => (int) env('TRANSLATIONS_TIMEOUT', 300),
+
+    'connect_timeout' => (int) env('TRANSLATIONS_CONNECT_TIMEOUT', 10),
+
+    /*
+     | Attempts per locale when the connection fails or times out.
+     | Imports are idempotent, so a retried push does not duplicate keys.
+     */
+    'retries' => (int) env('TRANSLATIONS_RETRIES', 2),
 ];

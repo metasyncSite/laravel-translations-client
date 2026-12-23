@@ -3,13 +3,16 @@
 namespace TranslationsClient\Commands;
 
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Http;
+use Illuminate\Http\Client\ConnectionException;
 use RuntimeException;
+use TranslationsClient\Commands\Concerns\CallsTranslationManager;
 use TranslationsClient\PhpArrayExporter;
 use TranslationsClient\SafePathSegment;
 
 class PullTranslationsCommand extends Command
 {
+    use CallsTranslationManager;
+
     protected $signature = 'translations:pull
                             {--locale= : Only pull a specific locale (e.g. en)}
                             {--format=php : Output format: php or json}
@@ -33,7 +36,13 @@ class PullTranslationsCommand extends Command
         $dryRun = $this->option('dry-run');
         $base = rtrim($url, '/');
 
-        $langData = Http::withToken($token)->acceptJson()->get("{$base}/api/v1/languages");
+        try {
+            $langData = $this->translationManager($token)->get("{$base}/api/v1/languages");
+        } catch (ConnectionException $exception) {
+            $this->error('Failed to fetch languages: '.$exception->getMessage());
+
+            return self::FAILURE;
+        }
 
         if ($langData->failed()) {
             $this->error('Failed to fetch languages: '.$langData->body());
@@ -59,9 +68,15 @@ class PullTranslationsCommand extends Command
         $failed = [];
 
         foreach ($locales as $locale) {
-            $response = Http::withToken($token)
-                ->acceptJson()
-                ->get("{$base}/api/v1/translations/{$locale}?format=nested");
+            try {
+                $response = $this->translationManager($token)
+                    ->get("{$base}/api/v1/translations/{$locale}?format=nested");
+            } catch (ConnectionException $exception) {
+                $this->error("  {$locale}: failed — {$exception->getMessage()}");
+                $failed[] = $locale;
+
+                continue;
+            }
 
             if ($response->failed()) {
                 $this->error("  {$locale}: failed — ".$response->body());
